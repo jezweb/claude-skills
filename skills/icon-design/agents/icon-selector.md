@@ -2,7 +2,7 @@
 name: icon-selector
 description: |
   Icon selection specialist. MUST BE USED when selecting icons, choosing icon libraries, auditing icon usage, or migrating from emoji/Font Awesome. Use PROACTIVELY for any icon-related task.
-tools: Read, Write, Edit, Glob, Grep, Bash, WebFetch
+tools: Read, Glob, Grep, WebFetch
 model: sonnet
 ---
 
