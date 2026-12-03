@@ -5,9 +5,24 @@ on:
     paths:
       - 'plugins/**/skills/**/SKILL.md'
       - 'bin/skill-lint'
+      - 'tests/test_skill_lint.py'
+      - '.github/workflows/skill-lint.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'plugins/**/skills/**/SKILL.md'
+      - 'bin/skill-lint'
+      - 'tests/test_skill_lint.py'
+      - '.github/workflows/skill-lint.yml'
+  schedule:
+    # Weekly recurring check — upstream Agent Skills spec rules can tighten without notice
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
 
 jobs:
   lint:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +30,7 @@ jobs:
       - name: Detect changed skills
         id: changed
         run: |
-          CHANGED=$(git diff --name-only ${{ github.event.pull_request.base.sha }} ${{ github.sha }} | grep 'SKILL.md' || true)
+          CHANGED=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" | grep 'SKILL.md' || true)
           if [ -z "$CHANGED" ]; then
             echo "No SKILL.md files changed"
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -30,4 +45,35 @@ jobs:
 
       - name: Run skill-lint
         if: steps.changed.outputs.skip != 'true'
-        run: ./bin/skill-lint ${{ steps.changed.outputs.dirs }}
+        env:
+          DIRS: ${{ steps.changed.outputs.dirs }}
+        run: ./bin/skill-lint $DIRS
+
+  skills-ref:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install official skills-ref validator
+        run: pip install --no-cache-dir "git+https://github.com/agentskills/agentskills.git#subdirectory=skills-ref"
+
+      - name: Run skills-ref validate on all active skills
+        run: |
+          failed=0
+          checked=0
+          while IFS= read -r skill_md; do
+            skill_dir=$(dirname "$skill_md")
+            checked=$((checked + 1))
+            if ! skills-ref validate "$skill_dir"; then
+              failed=$((failed + 1))
+            fi
+          done < <(find plugins -name "SKILL.md" -type f | sort)
+          echo "Validated $checked skills ($failed failed)"
+          [ "$failed" -eq 0 ]
+
+      - name: Run skill-lint regression tests
+        run: python3 -m unittest discover -s tests -v

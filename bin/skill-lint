@@ -40,7 +40,7 @@ lint_skill() {
   local skill_dir
   skill_dir=$(dirname "$skill_md")
   local skill_name
-  skill_name=$(basename "$skill_dir")
+  skill_name=$(basename "$(cd "$skill_dir" && pwd)")
 
   CHECKED=$((CHECKED + 1))
   echo ""
@@ -73,18 +73,25 @@ lint_skill() {
   local frontmatter
   frontmatter=$(sed -n "2,$((frontmatter_end))p" "$skill_md")
 
-  # 3. Has name field
+  # 3. Has name field (Agent Skills spec: required, kebab-case <=64 chars, matches directory)
   if ! echo "$frontmatter" | grep -qE '^name:'; then
     error "Missing 'name' field in frontmatter"
   else
     local name_value
-    name_value=$(echo "$frontmatter" | grep -E '^name:' | sed 's/^name:[[:space:]]*//' | tr -d '"' | tr -d "'")
+    name_value=$(echo "$frontmatter" | grep -E '^name:' | head -1 | sed 's/^name:[[:space:]]*//; s/[[:space:]]*$//' | tr -d '"' | tr -d "'")
     if [ -z "$name_value" ]; then
       error "'name' field is empty"
     else
-      # Check name matches directory name
+      # Check Agent Skills spec name format
+      if [ "${#name_value}" -gt 64 ]; then
+        error "name '$name_value' exceeds 64 character limit (${#name_value} chars)"
+      elif ! printf '%s' "$name_value" | LC_ALL=C grep -qE '^[a-z0-9]+(-[a-z0-9]+)*$'; then
+        error "name '$name_value' must be lowercase alphanumeric with single hyphens"
+      fi
+
+      # Check name matches directory name (required by Agent Skills spec)
       if [ "$name_value" != "$skill_name" ]; then
-        warn "name '$name_value' doesn't match directory '$skill_name'"
+        error "name '$name_value' doesn't match directory '$skill_name'"
       else
         pass "name matches directory"
       fi
