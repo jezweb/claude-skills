@@ -10,7 +10,7 @@ Edit Elementor pages and manage templates on existing WordPress sites. Produces 
 
 ## Prerequisites
 
-- Working WP-CLI connection or admin access (use **wordpress-setup** skill)
+- Working WP-CLI connection, REST API credentials (Application Password), or admin access (use **wordpress-setup** skill)
 - Elementor installed and active: `wp @site plugin status elementor`
 
 ## Workflow
@@ -35,8 +35,9 @@ wp @site post list --post_type=page --meta_key=_elementor_edit_mode --meta_value
 | Add/remove sections | Browser automation | None |
 | Layout changes | Browser automation | None |
 | Template application | Browser automation | None |
+| Text or URL updates, no WP-CLI (REST credentials only) | REST API meta write | Medium (whole-field write, back up first) |
 
-**Rule of thumb**: If you're only changing text or URLs within existing widgets, WP-CLI is faster. For anything structural, use the visual editor via browser.
+**Rule of thumb**: If you're only changing text or URLs within existing widgets, WP-CLI is faster. With no SSH, the REST API does the same job (Step 3c). For anything structural, use the visual editor via browser.
 
 ### Step 3a: Text Updates via WP-CLI
 
@@ -150,6 +151,65 @@ playwright-cli -s=wp-editor navigate "https://example.com/wp-admin/post.php?post
 ```
 
 Or Chrome MCP if using the user's logged-in session.
+
+### Step 3c: Text Updates via REST API (no WP-CLI)
+
+When the only access is a REST user with an Application Password (managed hosting, no SSH), `_elementor_data` can be read and written as page meta. It is a JSON document stored as a string, and a write replaces the whole field: there is no partial update and no dry run. `$AUTH` is the Basic auth value from **wordpress-content** ("REST API Reference"); find the page ID with `/wp-json/wp/v2/pages?search=...&_fields=id,title,link`.
+
+1. **Check the field is exposed.** It appears in the page's `meta` only for a user who can edit the page:
+
+   ```bash
+   curl -s "https://example.com/wp-json/wp/v2/pages/{id}?context=edit&_fields=id,meta" \
+     -H "Authorization: Basic $AUTH" | jq '.meta | has("_elementor_data")'
+   ```
+
+   `false` means REST cannot write it on this site: use Step 3a or 3b.
+
+2. **Back up** the current value before touching it:
+
+   ```bash
+   curl -s "https://example.com/wp-json/wp/v2/pages/{id}?context=edit&_fields=meta" \
+     -H "Authorization: Basic $AUTH" | jq -r '.meta._elementor_data' > elementor-backup-{id}.json
+   ```
+
+3. **Edit the JSON as data, not as text.** Parse it, change only the widget `settings` you need (`title`, `editor`, `text`, `link.url`...), and serialise it back into the request body. A string search-replace over the raw JSON breaks escaped quotes and slashes. Elements nest as `elements` arrays (section > column > widget):
+
+   ```bash
+   python3 - elementor-backup-{id}.json > elementor-payload-{id}.json <<'EOF'
+   import json, sys
+   data = json.load(open(sys.argv[1], encoding="utf-8"))
+   def walk(elements):
+       for el in elements:
+           s = el.get("settings", {})
+           if el.get("widgetType") == "heading" and isinstance(s.get("title"), str):
+               s["title"] = s["title"].replace("Old Heading Text", "New Heading Text")
+           walk(el.get("elements", []))
+   walk(data)
+   print(json.dumps({"meta": {"_elementor_data": json.dumps(data, ensure_ascii=False)}}, ensure_ascii=False))
+   EOF
+   ```
+
+4. **Write it back** and check the response carries the new text:
+
+   ```bash
+   curl -s -X POST "https://example.com/wp-json/wp/v2/pages/{id}" \
+     -H "Authorization: Basic $AUTH" -H "Content-Type: application/json" \
+     --data-binary @elementor-payload-{id}.json | jq '.id'
+   ```
+
+5. **Clear Elementor's cache** so the page CSS is regenerated:
+
+   ```bash
+   curl -s -X DELETE "https://example.com/wp-json/elementor/v1/cache" -H "Authorization: Basic $AUTH"
+   ```
+
+   If that route returns 404 on the installed Elementor version, use Elementor > Tools > Clear Files & Data in the admin. Then purge any page cache or CDN in front of the site: cached pages can still point to the deleted CSS files.
+
+6. **Verify the served page**, not the API echo: `curl -s "https://example.com/{page-slug}/" | grep -c "New Heading Text"`.
+
+A REST write skips Elementor's own save routine, so the plain-text copy it keeps in `post_content` (read by search and SEO plugins) is not refreshed. If that matters, open the page in the editor once and click Update.
+
+To restore, send the backup the same way: wrap the file's text as the `_elementor_data` string in `{"meta": {...}}`.
 
 ### Step 4: Manage Templates
 

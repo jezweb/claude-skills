@@ -356,6 +356,20 @@ curl -s https://example.com/wp-json/wp/v2/categories \
 
 **Menus**: Navigation menus have limited REST API support. The `/wp-json/wp/v2/navigation` endpoint exists for block-based navigation in FSE themes. For classic menus, use WP-CLI.
 
+### Plugin Gotchas over REST
+
+Found while editing live sites with REST credentials only. Each one costs a round of trial and error when unknown. Verify every change against the served page (`curl -s https://example.com/{slug}/ | grep ...`), not the API echo.
+
+| Plugin / layer | Gotcha | What works |
+|----------------|--------|------------|
+| Rank Math | `POST /wp-json/rankmath/v1/updateSettings` returns 500 when the body has no `updated` array | Send the `updated` array the admin UI sends; copy the request shape from the browser's network tab when unsure |
+| Modules that add URLs (Rank Math llms.txt, sitemaps) | After enabling the module its URL still returns 404 | Turn the module off and on again, which flushes the rewrite rules; check with `curl -I` |
+| Contact Form 7 | `POST /wp-json/contact-form-7/v1/contact-forms` returns `id: null` | Add `"context": "save"` to the body |
+| Theme block post types (e.g. WoodMart `cms_block`) | `_elementor_data` is not exposed over REST, so an inventory that reads only that field misses them | Search the rendered HTML and the shortcodes that embed them (`[html_block id=...]`) |
+| WAF in front of the site (e.g. Cloudflare) | Requests with a non-browser User-Agent get a challenge page; `/wp/v2/users*` may be blocked outright | Send a browser User-Agent; read author IDs from posts instead of `/users` |
+
+Elementor pages over REST: **wordpress-elementor**, Step 3c.
+
 ---
 
 ## Critical Patterns
