@@ -50,7 +50,7 @@ If ambiguous, ask once. Don't guess on commits or branches.
 
 ## Run the review
 
-The canonical review prompt lives in `prompt.md` next to this skill. Pipe it via stdin to avoid shell escaping:
+For a whole-app review, pipe in the review prompt from `prompt.md` next to this skill. A scoped review (`--uncommitted`, `--base` or `--commit`) runs without it, on Codex's own review prompt:
 
 ```bash
 mkdir -p .jez/reviews
@@ -58,22 +58,24 @@ TS=$(date +%Y-%m-%d-%H%M)
 OUT=".jez/reviews/codex-${TS}.md"
 SKILL_DIR="$(dirname "$0")"  # or use the skill's absolute path
 
-# Example: uncommitted changes
-cat "${SKILL_DIR}/prompt.md" | codex review --uncommitted - 2>&1 | tee "$OUT"
+# Default: whole app at current HEAD, with our prompt
+cat "${SKILL_DIR}/prompt.md" | codex review - 2>&1 | tee "$OUT"
 ```
 
 Other scopes:
 
 ```bash
+# Uncommitted changes
+codex review --uncommitted 2>&1 | tee "$OUT"
+
 # Vs base branch
-cat prompt.md | codex review --base main - 2>&1 | tee "$OUT"
+codex review --base main 2>&1 | tee "$OUT"
 
 # Specific commit
-cat prompt.md | codex review --commit abc123 - 2>&1 | tee "$OUT"
-
-# Current HEAD (no scope flag)
-cat prompt.md | codex review - 2>&1 | tee "$OUT"
+codex review --commit abc123 2>&1 | tee "$OUT"
 ```
+
+Don't pipe a prompt into a scoped review. Codex refuses the two together, for example: `error: the argument '--base <BRANCH>' cannot be used with '[PROMPT]'` (seen on codex-cli 0.177.1).
 
 `codex review` can take several minutes on a large diff. Let it run.
 
