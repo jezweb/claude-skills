@@ -177,7 +177,7 @@ Identify patterns for:
 
 Output the file to `.design/DESIGN.md` (or user-specified path).
 
-Follow the structure from the `design-loop` skill's `references/site-template.md` — specifically the DESIGN.md Template section. The key sections are:
+Follow the structure from the `design-loop` skill's SKILL.md — specifically its "DESIGN.md Template" section (`../design-loop/SKILL.md`). The key sections are:
 
 1. **Visual Theme & Atmosphere** — mood, vibe, philosophy
 2. **Colour Palette & Roles** — table with role, name, hex, usage
