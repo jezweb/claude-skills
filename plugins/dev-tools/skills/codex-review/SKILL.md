@@ -84,7 +84,7 @@ Don't pipe a prompt into a scoped review. Codex refuses the two together, for ex
 After Codex finishes:
 
 1. Print the output path: `Report saved to .jez/reviews/codex-<timestamp>.md`
-2. Read the saved report and extract the top findings (anything under **Critical** and **High**)
+2. Read the saved report and extract the top findings: anything under **Critical** and **High** in a whole-app review, or tagged `[P0]` or `[P1]` in a scoped one, which uses Codex's own priority tags
 3. Show them inline in the chat, with file:line references intact
 4. Offer to action specific findings: "Want me to fix the SQL injection in `auth.ts:42`?"
 
